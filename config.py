@@ -44,6 +44,9 @@ for _n in range(1, 10):
     _url = os.environ.get(f"OLD_MONGO_{_n}_URL", "").strip()
     if _url:
         OLD_MONGOS.append((_url, os.environ.get(f"OLD_MONGO_{_n}_NAME", "Morgan2Fsub")))
+# Simple way when every bot uses the SAME Mongo link: just list the old DATABASE_NAMEs.
+for _name in os.environ.get("OLD_DATABASE_NAMES", "").split():
+    OLD_MONGOS.append((DB_URI, _name))
 
 #force sub channel id, if you want enable force sub
 FORCE_SUB_CHANNEL = int(os.environ.get("FORCE_SUB_CHANNEL", os.environ.get("FORCE_SUB_CHANNEL_1", "0")))
