@@ -34,6 +34,17 @@ PORT = os.environ.get("PORT", "8030")
 DB_URI = os.environ.get("DATABASE_URL", "")
 DB_NAME = os.environ.get("DATABASE_NAME", "Morgan2Fsub")
 
+# ---- Old bots (bot 3, bot 4 ...) whose old links this bot must still open ----
+# OLD_DB_CHANNELS: their database channel ids, space-separated. Make this bot admin in each.
+OLD_DB_CHANNELS = [int(x) for x in os.environ.get("OLD_DB_CHANNELS", "").split()]
+# OLD_MONGO_n_URL / OLD_MONGO_n_NAME: the old bots' MongoDB, only to find their old
+# auto-batch (ab_...) links. Read-only. n = 1, 2, 3 ...
+OLD_MONGOS = []
+for _n in range(1, 10):
+    _url = os.environ.get(f"OLD_MONGO_{_n}_URL", "").strip()
+    if _url:
+        OLD_MONGOS.append((_url, os.environ.get(f"OLD_MONGO_{_n}_NAME", "Morgan2Fsub")))
+
 #force sub channel id, if you want enable force sub
 FORCE_SUB_CHANNEL = int(os.environ.get("FORCE_SUB_CHANNEL", os.environ.get("FORCE_SUB_CHANNEL_1", "0")))
 FORCE_SUB_CHANNEL2 = int(os.environ.get("FORCE_SUB_CHANNEL2", os.environ.get("FORCE_SUB_CHANNEL_2", "0")))

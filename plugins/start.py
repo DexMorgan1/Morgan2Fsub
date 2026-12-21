@@ -12,6 +12,7 @@ from helper_func import (
     decode,
     file_update_keyboard,
     get_messages,
+    resolve_link,
     send_force_subscribe_message,
     subscribed,
 )
@@ -46,32 +47,15 @@ async def start_command(client: Client, message: Message):
             from plugins.autobatch import deliver_auto_batch
             await deliver_auto_batch(client, message, base64_string[3:])
             return
-        string = await decode(base64_string)
-        argument = string.split("-")
-        if len(argument) == 3:
-            try:
-                start = int(int(argument[1]) / abs(client.db_channel.id))
-                end = int(int(argument[2]) / abs(client.db_channel.id))
-            except:
-                return
-            if start <= end:
-                ids = range(start,end+1)
-            else:
-                ids = []
-                i = start
-                while True:
-                    ids.append(i)
-                    i -= 1
-                    if i < end:
-                        break
-        elif len(argument) == 2:
-            try:
-                ids = [int(int(argument[1]) / abs(client.db_channel.id))]
-            except:
-                return
+        try:
+            chat_id, ids = resolve_link(client, await decode(base64_string))
+        except Exception:
+            return
+        if not ids:
+            return
         temp_msg = await message.reply("Wait A Second...")
         try:
-            messages = await get_messages(client, ids)
+            messages = await get_messages(client, ids, chat_id)
         except:
             await message.reply_text("Something went wrong..!")
             return

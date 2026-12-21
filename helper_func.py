@@ -71,15 +71,41 @@ async def decode(base64_string):
     ).decode("ascii")
 
 
-async def get_messages(client, message_ids):
+def resolve_link(client, decoded):
+    """'get-A' / 'get-A-B' -> (database chat id, [message ids]).
+    Works for this bot's links AND old bot 3 / bot 4 links: a code is
+    message_id * abs(database_id), so the database is the one that divides it evenly."""
+    from config import OLD_DB_CHANNELS
+    argument = decoded.split("-")
+    if len(argument) not in (2, 3):
+        return None, []
+    try:
+        nums = [int(x) for x in argument[1:]]
+    except ValueError:
+        return None, []
+    for db in [client.db_channel.id] + list(OLD_DB_CHANNELS):
+        m = abs(db)
+        if all(n % m == 0 and n // m > 0 for n in nums):
+            if len(nums) == 2:
+                s, e = nums[0] // m, nums[1] // m
+                ids = list(range(s, e + 1)) if s <= e else list(range(s, e - 1, -1))
+            else:
+                ids = [nums[0] // m]
+            return db, ids
+    return None, []
+
+
+async def get_messages(client, message_ids, chat_id=None):
+    chat_id = chat_id or client.db_channel.id
+    message_ids = list(message_ids)
     messages = []
     for offset in range(0, len(message_ids), 200):
         ids = message_ids[offset:offset + 200]
         try:
-            fetched = await client.get_messages(client.db_channel.id, ids)
+            fetched = await client.get_messages(chat_id, ids)
         except FloodWait as error:
             await asyncio.sleep(error.x)
-            fetched = await client.get_messages(client.db_channel.id, ids)
+            fetched = await client.get_messages(chat_id, ids)
         except Exception:
             fetched = []
         messages.extend(fetched)

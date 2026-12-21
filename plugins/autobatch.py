@@ -1,3 +1,4 @@
+import pymongo
 """Optional, admin-only auto season batching for the existing FSub bot.
 
 Stores references to original DATABASE messages; never reposts, moves,
@@ -402,12 +403,38 @@ async def autobatch_callback(client: Client, callback):
         await callback.answer("Could not complete this action", show_alert=True)
 
 
+_old_link_tables = None
+
+
+def find_old_auto_batch(token):
+    """Look up an old bot 3 / bot 4 auto-batch link in their MongoDB (read-only)."""
+    global _old_link_tables
+    from config import OLD_DB_CHANNELS, OLD_MONGOS
+    if _old_link_tables is None:
+        _old_link_tables = []
+        for url, name in OLD_MONGOS:
+            try:
+                _old_link_tables.append(pymongo.MongoClient(url)[name]["auto_batch_links"])
+            except Exception:
+                pass
+    for table in [links] + _old_link_tables:
+        try:
+            record = table.find_one({"token": token, "channel_id": {"$in": list(OLD_DB_CHANNELS)}})
+        except Exception:
+            record = None
+        if record:
+            return record
+    return None
+
+
 async def deliver_auto_batch(client, message, token):
     """Called inside existing /start subscribed handler. Only read original media."""
     if not ENABLED:
         await message.reply_text("This AutoBatch link is not active on this bot.")
         return
     record = links.find_one({"token": token, "channel_id": client.db_channel.id})
+    if not record:
+        record = find_old_auto_batch(token)
     if not record:
         await message.reply_text("This batch link was not found.")
         return
@@ -421,7 +448,7 @@ async def deliver_auto_batch(client, message, token):
         len(message_ids),
     ))
     try:
-        messages = await get_messages(client, message_ids)
+        messages = await get_messages(client, message_ids, record.get("channel_id"))
     except Exception as error:
         client.LOGGER(__name__).warning("AutoBatch delivery fetch failed: %s", error)
         await status.edit_text("Could not retrieve this batch from DATABASE.")
