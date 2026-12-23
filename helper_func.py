@@ -2,6 +2,8 @@
 
 import asyncio
 import base64
+import json
+import os
 import re
 
 import aiohttp
@@ -203,6 +205,52 @@ async def copy_file_with_styled_buttons(client, source_message, chat_id, caption
     return result is not None
 
 
+FSUB_VIDEO_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "fsub_guide.mp4")
+_fsub_video_id = None  # Telegram's id for the uploaded video, reused after the first send.
+
+
+async def _send_force_subscribe_video(chat_id, caption, reply_markup, logger):
+    """Send the how-to video with the join message as its caption."""
+    global _fsub_video_id
+    fields = {
+        "chat_id": chat_id,
+        "caption": caption,
+        "parse_mode": "HTML",
+        "reply_markup": reply_markup,
+        "width": 1440,
+        "height": 1080,
+        "duration": 10,
+        "supports_streaming": True,
+    }
+    if _fsub_video_id:
+        result = await _bot_api_call("sendVideo", {**fields, "video": _fsub_video_id}, logger)
+        if result is None:
+            _fsub_video_id = None
+        return result is not None
+    if not TG_BOT_TOKEN or not os.path.isfile(FSUB_VIDEO_PATH):
+        return False
+    try:
+        form = aiohttp.FormData()
+        for name, value in fields.items():
+            form.add_field(name, json.dumps(value) if isinstance(value, (dict, bool)) else str(value))
+        timeout = aiohttp.ClientTimeout(total=90)
+        with open(FSUB_VIDEO_PATH, "rb") as video:
+            form.add_field("video", video, filename="how_to_join.mp4", content_type="video/mp4")
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                async with session.post(
+                    f"https://api.telegram.org/bot{TG_BOT_TOKEN}/sendVideo", data=form,
+                ) as response:
+                    result = await response.json(content_type=None)
+    except Exception as error:
+        logger.warning("Unable to upload the join video: %s", type(error).__name__)
+        return False
+    if not result.get("ok"):
+        logger.warning("Join video was rejected: %s", result.get("description", "unknown error"))
+        return False
+    _fsub_video_id = (result["result"].get("video") or {}).get("file_id")
+    return True
+
+
 async def send_force_subscribe_message(client, message, text, buttons):
     """Send blue join buttons on one row, plus a green Try Again button."""
     if not buttons:
@@ -215,6 +263,12 @@ async def send_force_subscribe_message(client, message, text, buttons):
             payload["style"] = "success" if row_index == len(buttons) - 1 else "primary"
             styled_row.append(payload)
         rows.append(styled_row)
+    # Video on top, join message under it, buttons at the bottom.
+    if await _send_force_subscribe_video(
+        message.chat.id, text, {"inline_keyboard": rows}, client.LOGGER(__name__),
+    ):
+        return True
+    # If the video cannot be sent, fall back to the plain message.
     result = await _bot_api_call(
         "sendMessage",
         {
