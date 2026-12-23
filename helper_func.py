@@ -218,7 +218,7 @@ async def _send_force_subscribe_video(chat_id, caption, reply_markup, logger):
         "parse_mode": "HTML",
         "reply_markup": reply_markup,
         "width": 1440,
-        "height": 1080,
+        "height": 850,
         "duration": 10,
         "supports_streaming": True,
     }
